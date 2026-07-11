@@ -17,16 +17,41 @@ model User {
   username  String
   email     String    @unique
   password  String
+  role      String    @default("customer") // "super_admin", "admin", "customer"
   histories History[]
-  ratings   Rating[]
-  createAt  DateTime  @default(now())
+  createdAt DateTime  @default(now())
+}
+
+model Kriteria {
+  id        Int       @id @default(autoincrement())
+  kode      String    @unique // C1, C2, C3, dst
+  nama      String
+  type      String    // "Cost" atau "Benefit"
+  bobot     Float
+  subKriterias  SubKriteria[]
+}
+
+model SubKriteria {
+  id          Int       @id @default(autoincrement())
+  kriteriaId  Int
+  kriteria    Kriteria @relation(fields: [kriteriaId], references: [id])
+  label       String // "< Rp50.000", "Sangat Cocok", dst
+  nilai       Int // 1-5
+}
+
+model Brand {
+  id          Int      @id @default(autoincrement())
+  nama        String 
+  logo        String?
+  products    Product[]
 }
 
 model Product {
   id                Int       @id @default(autoincrement())
   kode              String    @unique
-  name              String
-  brand             String
+  nama              String
+  brandId           Int
+  brand             Brand     @relation(fields: [brandId], references: [id])
   nilaiHarga        Int
   nilaiJenisKulit   Int
   nilaiMasalahKulit Int
@@ -34,13 +59,12 @@ model Product {
   nilaiBpom         Int
   isActive          Boolean   @default(true)
   ratings           Rating[]
-  createdAt         DateTime @default(now())
+
 }
 
 model Rating {
   id           Int      @id @default(autoincrement())
   userId       Int
-  user         User     @relation(fields: [userId], references: [id])
   productId    Int
   product      Product  @relation(fields: [productId], references: [id])
   kualitas     Int      // 1-5
@@ -58,6 +82,7 @@ model History {
   inputJenisKulit   Int
   inputMasalahKulit Int
   inputKandungan    Int
+  inputBpom         Int
   hasilJson         Json
   createAt          DateTime @default(now())
 }

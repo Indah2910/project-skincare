@@ -26,9 +26,17 @@ export const register = async (req: Request, res: Response) => {
       data: { username, email, password: hashedPassword },
     });
 
+    const token = jwt.sign(
+      { id: user.id, email: user.email },
+      JWT_SECRET,
+      { expiresIn: "1d" }
+    );
+
     res.status(201).json({
       message: "Register berhasil",
-      user: { id: user.id, username: user.username, email: user.email },
+      token,
+      user: { id: user.id, username: user.username, email: user.email, role: user.role },
+
     });
   } catch (error) {
     res.status(500).json({ message: "Internal Server Error" });
@@ -63,7 +71,7 @@ export const login = async (req: Request, res: Response) => {
     res.json({
       message: "Login berhasil",
       token,
-      user: { id: user.id, username: user.username, email: user.email },
+      user: { id: user.id, username: user.username, email: user.email, role: user.role },
     });
   } catch (error) {
     res.status(500).json({ message: "Internal Server Error" });
