@@ -7,6 +7,7 @@ import historyRoutes from "./routes/historyRoutes";
 import kriteriaRoutes from "./routes/kriteriaRoutes";
 import brandRoutes from "./routes/brandRoutes"
 import userRoutes from "./routes/userRoutes"
+import ratingRoutes from "./routes/ratingRoutes";
 
 const app = express();
 const PORT = 3000;
@@ -27,6 +28,7 @@ app.use("/history", historyRoutes);
 app.use("/kriteria", kriteriaRoutes);
 app.use("/brands", brandRoutes);
 app.use("/users",userRoutes);
+app.use("/ratings", ratingRoutes);
 
 app.get("/", (req, res) => {
   res.send("Skincare SPK API is running!");

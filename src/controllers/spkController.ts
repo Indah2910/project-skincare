@@ -5,7 +5,13 @@ const prisma = new PrismaClient();
 
 export const calculate = async (req: Request, res: Response) => {
   try {
-    const { inputHarga, inputJenisKulit, inputMasalahKulit, inputKandungan, inputBpom } = req.body;
+    const {
+      inputHarga,
+      inputJenisKulit,
+      inputMasalahKulit,
+      inputKandungan,
+      inputBpom,
+    } = req.body;
 
     if (!inputHarga || !inputJenisKulit || !inputMasalahKulit || !inputKandungan || !inputBpom) {
       return res.status(400).json({ message: "Semua input kriteria wajib diisi (1-5)" });
@@ -17,29 +23,52 @@ export const calculate = async (req: Request, res: Response) => {
       include: { brand: true },
     });
 
-    // === BOBOT: Input user 1-5 dikonversi ke bobot proporsional ===
-    const totalInput = inputHarga + inputJenisKulit + inputMasalahKulit + inputKandungan + inputBpom;
-    const bobotHarga        = inputHarga        / totalInput;
-    const bobotJenisKulit   = inputJenisKulit   / totalInput;
-    const bobotMasalahKulit = inputMasalahKulit / totalInput;
-    const bobotKandungan    = inputKandungan    / totalInput;
-    const bobotBpom         = inputBpom         / totalInput;
+    // === BOBOT dari database ===
+    const bobotDb = await prisma.bobot.findFirst();
+    const bobotHarga        = bobotDb?.bobotHarga        ?? 0.20;
+    const bobotJenisKulit   = bobotDb?.bobotJenisKulit   ?? 0.25;
+    const bobotMasalahKulit = bobotDb?.bobotMasalahKulit ?? 0.25;
+    const bobotKandungan    = bobotDb?.bobotKandungan    ?? 0.20;
+    const bobotBpom         = bobotDb?.bobotBpom         ?? 0.10;
 
-    // === LANGKAH 1: Cari max/min tiap kriteria ===
-    const minHarga        = Math.min(...products.map((p) => p.nilaiHarga));
-    const maxJenisKulit   = Math.max(...products.map((p) => p.nilaiJenisKulit));
-    const maxMasalahKulit = Math.max(...products.map((p) => p.nilaiMasalahKulit));
-    const maxKandungan    = Math.max(...products.map((p) => p.nilaiKandungan));
-    const maxBpom         = Math.max(...products.map((p) => p.nilaiBpom));
+    // === LANGKAH 1: Buat matriks keputusan berdasarkan input user ===
+    // Nilai kecocokan produk = nilai produk jika sesuai input user, 
+    // dikurangi jika tidak sesuai
+    const matrix = products.map((p) => {
+      // Kecocokan jenis kulit: semakin dekat nilaiProduk dengan inputUser, semakin cocok
+      const skorJenisKulit   = 5 - Math.abs(p.nilaiJenisKulit   - inputJenisKulit);
+      const skorMasalahKulit = 5 - Math.abs(p.nilaiMasalahKulit - inputMasalahKulit);
+      const skorKandungan    = 5 - Math.abs(p.nilaiKandungan    - inputKandungan);
+      const skorBpom         = 5 - Math.abs(p.nilaiBpom         - inputBpom);
+      // Harga (Cost): semakin murah (nilaiHarga tinggi) dan user minta murah (inputHarga tinggi) = cocok
+      const skorHarga        = 5 - Math.abs(p.nilaiHarga        - inputHarga);
 
-    // === LANGKAH 2: Normalisasi + Hitung SAW ===
-    const results = products.map((p) => {
-      const rHarga        = minHarga / p.nilaiHarga;                          // Cost
-      const rJenisKulit   = p.nilaiJenisKulit   / maxJenisKulit;             // Benefit
-      const rMasalahKulit = p.nilaiMasalahKulit / maxMasalahKulit;           // Benefit
-      const rKandungan    = p.nilaiKandungan    / maxKandungan;              // Benefit
-      const rBpom         = p.nilaiBpom         / maxBpom;                   // Benefit
+      return {
+        ...p,
+        skorHarga,
+        skorJenisKulit,
+        skorMasalahKulit,
+        skorKandungan,
+        skorBpom,
+      };
+    });
 
+    // === LANGKAH 2: Normalisasi SAW ===
+    // Benefit: nilai/max, Cost tidak berlaku karena sudah dikonversi ke benefit
+    const maxHarga        = Math.max(...matrix.map((p) => p.skorHarga));
+    const maxJenisKulit   = Math.max(...matrix.map((p) => p.skorJenisKulit));
+    const maxMasalahKulit = Math.max(...matrix.map((p) => p.skorMasalahKulit));
+    const maxKandungan    = Math.max(...matrix.map((p) => p.skorKandungan));
+    const maxBpom         = Math.max(...matrix.map((p) => p.skorBpom));
+
+    const results = matrix.map((p) => {
+      const rHarga        = maxHarga        > 0 ? p.skorHarga        / maxHarga        : 0;
+      const rJenisKulit   = maxJenisKulit   > 0 ? p.skorJenisKulit   / maxJenisKulit   : 0;
+      const rMasalahKulit = maxMasalahKulit > 0 ? p.skorMasalahKulit / maxMasalahKulit : 0;
+      const rKandungan    = maxKandungan    > 0 ? p.skorKandungan    / maxKandungan    : 0;
+      const rBpom         = maxBpom         > 0 ? p.skorBpom         / maxBpom         : 0;
+
+      // Nilai preferensi SAW = jumlah (bobot * normalisasi)
       const score =
         bobotHarga        * rHarga +
         bobotJenisKulit   * rJenisKulit +

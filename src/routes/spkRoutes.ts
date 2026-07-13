@@ -1,8 +1,9 @@
-import Express from "express";
+import express from "express";
 import { calculate } from "../controllers/spkController";
+import { optionalAuth } from "../middlewares/authMiddleware";
 
-const router = Express.Router();
+const router = express.Router();
 
-router.post("/calculate", calculate);
+router.post("/calculate", optionalAuth, calculate);
 
 export default router;
